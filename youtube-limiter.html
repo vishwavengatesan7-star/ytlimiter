@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Watch Within Limits</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF1F6;--surface:#fff;--ink:#1C2333;--muted:#6B7487;--line:#D5DAE3;--vid:#2F6FEB;--sho:#E0457B;--warn:#B42318;color-scheme:light;}
+@media (prefers-color-scheme:dark){:root{--bg:#141925;--surface:#1E2535;--ink:#E8ECF4;--muted:#98A1B3;--line:#2E3748;--vid:#5B8FF5;--sho:#F06A97;--warn:#F97066;color-scheme:dark;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:clamp(2rem,6vw,3.2rem);font-weight:800;line-height:1;margin:8px 0 4px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 24px}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.meter{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.meter h2{font-size:1rem;margin:0;font-weight:600;display:flex;justify-content:space-between}
+.meter .n{font-size:2.2rem;font-weight:800;line-height:1.1;margin:6px 0 10px}
+.cells{display:flex;gap:4px;flex-wrap:wrap}
+.cell{flex:1 0 14px;height:14px;border-radius:3px;background:var(--line)}
+.v .cell.on{background:var(--vid)} .s .cell.on{background:var(--sho)}
+.v .n{color:var(--vid)} .s .n{color:var(--sho)}
+.bar{display:flex;gap:8px}
+input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;width:100%}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 18px;background:var(--ink);color:var(--bg);cursor:pointer;white-space:nowrap}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--vid);outline-offset:2px}
+.msg{min-height:1.5em;margin:10px 0;color:var(--muted)} .msg.err{color:var(--warn);font-weight:600}
+.player{margin:8px auto 24px;background:#000;border-radius:14px;overflow:hidden;display:none}
+.player.show{display:block}
+.player.wide{aspect-ratio:16/9;width:100%}
+.player.tall{aspect-ratio:9/16;width:min(100%,360px)}
+.player iframe{width:100%;height:100%;border:0;display:block}
+details{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:16px}
+summary{cursor:pointer;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+label{font-size:.9rem;color:var(--muted)}
+ul{list-style:none;padding:0;margin:10px 0 0}
+li{padding:8px 0;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.tag{font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:20px;color:#fff}
+.tag.video{background:var(--vid)} .tag.short{background:var(--sho)}
+li a{color:var(--ink);word-break:break-all}
+.tabs{display:flex;gap:8px;margin:12px 0}
+.tabs button{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:var(--ink);font-weight:400}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.card div{padding:8px 10px;font-size:.9rem;line-height:1.3}
+.card small{color:var(--muted);display:block;margin-top:4px}
+.card.locked{opacity:.4;cursor:not-allowed}
+@media (max-width:560px){.meters,.grid{grid-template-columns:1fr}.bar{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Watch within limits</h1>
+  <p class="sub">Paste a YouTube video or Shorts link. Counts reset every midnight.</p>
+
+  <div class="meters">
+    <div class="meter v"><h2><span>Videos today</span><span id="vLeft"></span></h2><div class="n" id="vN"></div><div class="cells" id="vCells"></div></div>
+    <div class="meter s"><h2><span>Shorts today</span><span id="sLeft"></span></h2><div class="n" id="sN"></div><div class="cells" id="sCells"></div></div>
+  </div>
+
+  <div class="bar">
+    <input id="q" placeholder="Search YouTube" aria-label="Search YouTube">
+    <button id="go">Search</button>
+  </div>
+  <div class="tabs"><button id="tV" aria-pressed="true">Videos</button><button id="tS" aria-pressed="false">Shorts</button></div>
+  <p class="msg" id="msg" role="status"></p>
+  <div class="player" id="player"></div>
+  <div class="results" id="results"></div>
+
+  <details>
+    <summary>Play from a link</summary>
+    <div class="bar" style="margin-top:12px">
+      <input id="url" placeholder="https://www.youtube.com/watch?v=… or /shorts/…" aria-label="YouTube link">
+      <button id="play">Play</button>
+    </div>
+  </details>
+
+  <details>
+    <summary>Watched today</summary>
+    <ul id="hist"></ul>
+  </details>
+
+  <details>
+    <summary>Limit settings</summary>
+    <div class="grid">
+      <div><label for="vLim">Videos per day</label><input id="vLim" type="number" min="0" max="50"></div>
+      <div><label for="sLim">Shorts per day</label><input id="sLim" type="number" min="0" max="50"></div>
+      <div style="grid-column:1/-1"><label for="key">YouTube API key (needed for search)</label><input id="key" type="password" placeholder="AIza…"></div>
+      <div><label for="pin">Current PIN (if set)</label><input id="pin" type="password" inputmode="numeric"></div>
+      <div><label for="newPin">New PIN (optional, locks settings)</label><input id="newPin" type="password" inputmode="numeric"></div>
+    </div>
+    <div class="bar"><button id="save">Save limits</button><button class="ghost" id="reset">Reset today’s count</button></div>
+    <p class="msg" id="setMsg" role="status"></p>
+  </details>
+</div>
+
+<script>
+const K='ytLimiter';
+const today=()=>new Date().toLocaleDateString('en-CA');
+function load(){let d;try{d=JSON.parse(localStorage.getItem(K))}catch(e){}
+  d=d||{};d.vLim??=5;d.sLim??=10;d.pin??='';
+  if(d.day!==today()){d.day=today();d.hist=[];}
+  d.hist??=[];return d;}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+let S=load();
+const $=id=>document.getElementById(id);
+
+function parse(u){u=u.trim();let m;
+  if(m=u.match(/youtube\.com\/shorts\/([\w-]{11})/))return{id:m[1],type:'short'};
+  if(m=u.match(/[?&]v=([\w-]{11})/))return{id:m[1],type:'video'};
+  if(m=u.match(/youtu\.be\/([\w-]{11})/))return{id:m[1],type:'video'};
+  if(m=u.match(/youtube\.com\/(?:embed|live)\/([\w-]{11})/))return{id:m[1],type:'video'};
+  return null;}
+
+function count(t){return S.hist.filter(h=>h.type===t).length}
+
+function render(){
+  if(S.day!==today()){S=load();save();}
+  [['v','video',S.vLim],['s','short',S.sLim]].forEach(([p,t,lim])=>{
+    const c=count(t);$(p+'N').textContent=c+' / '+lim;
+    $(p+'Left').textContent=Math.max(lim-c,0)+' left';
+    $(p+'Cells').innerHTML=Array.from({length:lim},(_,i)=>`<span class="cell${i<c?' on':''}"></span>`).join('');
+  });
+  $('hist').innerHTML=S.hist.length?S.hist.slice().reverse().map(h=>`<li><span class="tag ${h.type}">${h.type==='short'?'Short':'Video'}</span><a href="#" data-id="${h.id}" data-type="${h.type}">${h.id}</a><span style="margin-left:auto;color:var(--muted)">${h.time}</span></li>`).join(''):'<li>Nothing watched yet today.</li>';
+  $('vLim').value=S.vLim;$('key').value=S.key||'';lockCards();$('sLim').value=S.sLim;
+}
+
+function show(id,type){
+  const pl=$('player');pl.className='player show '+(type==='short'?'tall':'wide');
+  pl.innerHTML=`<iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="YouTube player"></iframe>`;
+}
+
+function msg(t,err){$('msg').textContent=t;$('msg').className='msg'+(err?' err':'');}
+
+function play(u){
+  const r=parse(u);
+  if(!r)return msg('That link isn’t a YouTube video or Shorts link. Paste the full link from the address bar or Share button.',true);
+  const seen=S.hist.some(h=>h.id===r.id);
+  const lim=r.type==='short'?S.sLim:S.vLim;
+  if(!seen&&count(r.type)>=lim){
+    $('player').className='player';$('player').innerHTML='';
+    return msg(`Daily ${r.type==='short'?'Shorts':'video'} limit reached (${lim}). It resets at midnight.`,true);}
+  $('player').scrollIntoView({behavior:'smooth',block:'start'});
+  if(!seen){S.hist.push({id:r.id,type:r.type,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});save();}
+  show(r.id,r.type);
+  msg(seen?'Replaying — this one was already counted today.':`Playing. ${Math.max(lim-count(r.type),0)} ${r.type==='short'?'Shorts':'videos'} left today.`);
+  render();
+}
+
+$('play').onclick=()=>play($('url').value);
+$('url').onkeydown=e=>{if(e.key==='Enter')play($('url').value)};
+$('hist').onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();show(a.dataset.id,a.dataset.type);msg('Replaying — this one was already counted today.');};
+
+function pinOk(){if(S.pin&&$('pin').value!==S.pin){$('setMsg').textContent='Wrong PIN. Enter the current PIN to change limits.';$('setMsg').className='msg err';return false;}return true;}
+$('save').onclick=()=>{if(!pinOk())return;
+  S.vLim=Math.max(0,Math.min(50,parseInt($('vLim').value)||0));
+  S.sLim=Math.max(0,Math.min(50,parseInt($('sLim').value)||0));
+  S.key=$('key').value.trim();
+  if($('newPin').value)S.pin=$('newPin').value;
+  save();render();$('pin').value=$('newPin').value='';
+  $('setMsg').textContent='Limits saved.';$('setMsg').className='msg';};
+$('reset').onclick=()=>{if(!pinOk())return;S.hist=[];save();render();$('pin').value='';
+  $('setMsg').textContent='Today’s count reset.';$('setMsg').className='msg';};
+
+let mode='video',last=[];
+function setMode(m){mode=m;$('tV').setAttribute('aria-pressed',m==='video');$('tS').setAttribute('aria-pressed',m==='short');if($('q').value.trim())search();}
+$('tV').onclick=()=>setMode('video');$('tS').onclick=()=>setMode('short');
+const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function lockCards(){document.querySelectorAll('.card').forEach(c=>{const t=c.dataset.type;const full=count(t)>=(t==='short'?S.sLim:S.vLim)&&!S.hist.some(h=>h.id===c.dataset.id);c.classList.toggle('locked',full);c.title=full?'Daily limit reached':'';});}
+async function search(){
+  const q=$('q').value.trim();if(!q)return;
+  if(!S.key){msg('Add your YouTube API key in Limit settings to search.',true);return;}
+  msg('Searching…');
+  const u=new URL('https://www.googleapis.com/youtube/v3/search');
+  u.search=new URLSearchParams({part:'snippet',type:'video',maxResults:'24',safeSearch:'moderate',q:mode==='short'?q+' #shorts':q,videoDuration:mode==='short'?'short':'medium',key:S.key});
+  try{const r=await fetch(u.toString());const d=await r.json();
+    if(d.error)throw new Error(d.error.message);
+    const t=mode;
+    $('results').innerHTML=d.items.map(i=>`<button class="card" data-id="${i.id.videoId}" data-type="${t}"><img src="${i.snippet.thumbnails.medium.url}" alt=""><div>${i.snippet.title}<small>${i.snippet.channelTitle}</small></div></button>`).join('')||'';
+    msg(d.items.length?'Pick a '+(t==='short'?'Short':'video')+' to watch.':'No results. Try different words.');
+    lockCards();
+  }catch(e){msg('Search failed: '+e.message+' Check the API key in Limit settings.',true);}
+}
+$('go').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+$('results').onclick=e=>{const c=e.target.closest('.card');if(!c)return;
+  play(c.dataset.type==='short'?'https://www.youtube.com/shorts/'+c.dataset.id:'https://www.youtube.com/watch?v='+c.dataset.id);};
+
+setInterval(render,60000);
+render();
+</script>
+</body>
+</html>
